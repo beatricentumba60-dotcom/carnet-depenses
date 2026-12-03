@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Carnet de dépenses</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#14745A">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Dépenses">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  body { margin: 0; background: #F2F5F3; color: #15201B; font-family: system-ui, sans-serif; }
+  @media (prefers-color-scheme: dark) { body { background: #0E1412; color: #E5EDE9; } }
+  #boot { min-height: 100vh; display: grid; place-items: center; text-align: center; padding: 24px; box-sizing: border-box; }
+</style>
+</head>
+<body>
+<div id="boot">Chargement…</div>
+<script>
+// Adresse du script Google (déploiement « Application Web »).
+window.API_URL = 'https://script.google.com/macros/s/AKfycbz0d0TvDlyJ6yL8up_2d4038jnU-YFmBTz3-hg33kbIW7ZWOMlldbBD1z8VtxNhma36/exec';
+
+(function () {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () { });
+
+  var KEY = 'carnet_appHtml';
+  var looksValid = function (h) { return typeof h === 'string' && h.indexOf('id="app"') > -1 && h.indexOf('id="lockScreen"') > -1; };
+  var fetchApp = function () {
+    return fetch(window.API_URL + '?app=1', { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+      .then(function (h) { if (!looksValid(h)) throw new Error('page inattendue'); return h; });
+  };
+  var stored = null;
+  try { stored = localStorage.getItem(KEY); } catch (e) { }
+
+  // Insère la page de l'application (styles + contenu + script) dans ce document.
+  function mount(html) {
+    var doc = new DOMParser().parseFromString(html, 'text/html');
+    doc.head.querySelectorAll('link[rel="stylesheet"], link[rel="preconnect"], style').forEach(function (n) {
+      document.head.appendChild(document.importNode(n, true));
+    });
+    document.body.innerHTML = '';
+    Array.prototype.forEach.call(doc.body.childNodes, function (n) {
+      if (n.nodeName !== 'SCRIPT') document.body.appendChild(document.importNode(n, true));
+    });
+    doc.body.querySelectorAll('script').forEach(function (s) {
+      var x = document.createElement('script'); x.textContent = s.textContent; document.body.appendChild(x);
+    });
+  }
+
+  if (looksValid(stored)) {
+    mount(stored);
+    // Mise à jour silencieuse : la nouvelle version sera utilisée à la prochaine ouverture.
+    fetchApp().then(function (h) { if (h !== stored) try { localStorage.setItem(KEY, h); } catch (e) { } }).catch(function () { });
+  } else {
+    fetchApp().then(function (h) {
+      try { localStorage.setItem(KEY, h); } catch (e) { }
+      mount(h);
+    }).catch(function (e) {
+      document.getElementById('boot').textContent = navigator.onLine
+        ? 'Impossible de charger le carnet depuis Google (' + e.message + '). Vérifiez que le déploiement est accessible à « Tout le monde ».'
+        : 'Pas de connexion. La première ouverture nécessite Internet.';
+    });
+  }
+})();
+</script>
+</body>
+</html>
